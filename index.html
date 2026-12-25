@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScreenClean — Local CSV &amp; Screener Export Cleaner</title>
+  <meta name="description" content="Clean, normalize, deduplicate, and validate Finviz, Messari, and messy CSV exports directly in your browser. 100% local — zero uploads." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">SC</span>
+      <div>
+        <h1>ScreenClean</h1>
+        <p class="subtitle">100% Client-Side CSV &amp; Financial Screener Normalizer</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="privacy-pill" title="All parsing runs locally in browser memory. Zero files leave your machine.">LOCAL ONLY · ZERO UPLOAD</span>
+      <a class="btn btn-accent" href="#pro-offer">Pro Batch CLI &amp; Setup</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel input-panel">
+      <div class="panel-head">
+        <h2>1. Source Export</h2>
+        <div class="sample-bar">
+          <button type="button" class="btn btn-ghost btn-sm" id="load-finviz">Load Finviz Sample</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="load-messari">Load Messari Sample</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="load-generic">Load Messy CSV Sample</button>
+        </div>
+      </div>
+
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop CSV file or click to select">
+        <input type="file" id="file-input" accept=".csv,.tsv,.txt" hidden />
+        <p class="drop-title">Drop a <code>.csv</code> / <code>.tsv</code> export here or <span class="link-text">browse file</span></p>
+        <p class="drop-meta" id="file-meta">Or paste raw CSV text below. Handles UTF-8 BOM, quoted commas, Finviz, Messari, and generic spreadsheets.</p>
+      </div>
+
+      <textarea id="raw-input" class="code-input" spellcheck="false" placeholder="Paste raw CSV/TSV export here..."></textarea>
+    </section>
+
+    <section class="panel controls-panel">
+      <div class="panel-head">
+        <h2>2. Normalization Rules</h2>
+        <span id="preset-badge" class="badge">PRESET: —</span>
+      </div>
+
+      <div class="controls-grid">
+        <label class="field">
+          <span>Cleaning Mode</span>
+          <select id="opt-mode">
+            <option value="screener">Screener Canonical (Finviz / Messari / Watchlist)</option>
+            <option value="generic">Generic CSV (Any Table)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Source Label</span>
+          <input type="text" id="opt-source" placeholder="auto (e.g. finviz, messari)" />
+        </label>
+
+        <label class="field">
+          <span>Snapshot Timestamp (Optional)</span>
+          <input type="text" id="opt-snapshot" placeholder="e.g. 2026-12-25T15:00:00Z" />
+        </label>
+
+        <label class="field">
+          <span>Default Currency (Blank if none)</span>
+          <input type="text" id="opt-currency" placeholder="e.g. USD, CAD" maxlength="8" />
+        </label>
+
+        <label class="field">
+          <span>Deduplicate By</span>
+          <select id="opt-dedupe">
+            <option value="">Off (Keep all rows)</option>
+            <option value="symbol">symbol</option>
+            <option value="__full_row__">Exact full row</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Delimiter</span>
+          <select id="opt-delimiter">
+            <option value="">Auto-detect</option>
+            <option value=",">Comma (,)</option>
+            <option value=";">Semicolon (;)</option>
+            <option value="&#9;">Tab (TSV)</option>
+            <option value="|">Pipe (|)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="filter-row">
+        <label class="field">
+          <span>Filter Column</span>
+          <select id="opt-filter-col">
+            <option value="">No filter</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Operator</span>
+          <select id="opt-filter-op">
+            <option value="none">—</option>
+            <option value="gt">&gt; greater than</option>
+            <option value="gte">&gt;= at least</option>
+            <option value="lt">&lt; less than</option>
+            <option value="lte">&lt;= at most</option>
+            <option value="eq">= equals</option>
+            <option value="neq">!= not equals</option>
+            <option value="contains">contains</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Value</span>
+          <input type="text" id="opt-filter-val" placeholder="e.g. 100 or Tech" />
+        </label>
+      </div>
+
+      <div class="toggles">
+        <label class="toggle"><input type="checkbox" id="opt-expand-suffixes" checked /> Expand K/M/B/T suffixes (e.g. 2.45B → 2450000000)</label>
+        <label class="toggle"><input type="checkbox" id="opt-keep-extras" checked /> Preserve unknown columns as <code>extra_*</code></label>
+        <label class="toggle"><input type="checkbox" id="opt-quarantine" checked /> Quarantine malformed rows instead of halting whole export</label>
+        <label class="toggle"><input type="checkbox" id="opt-drop-empty" checked /> Drop blank rows</label>
+      </div>
+
+      <div class="run-bar">
+        <button type="button" class="btn btn-primary" id="run-clean">Run Cleaner</button>
+        <button type="button" class="btn btn-ghost" id="download-csv" disabled>Download Clean CSV</button>
+        <button type="button" class="btn btn-ghost" id="download-report" disabled>Download Validation JSON</button>
+        <button type="button" class="btn btn-ghost" id="copy-csv" disabled>Copy CSV</button>
+      </div>
+    </section>
+
+    <section class="panel output-panel">
+      <div class="panel-head">
+        <h2>3. Validation Report &amp; Clean Output</h2>
+        <span id="status-badge" class="badge">WAITING FOR INPUT</span>
+      </div>
+
+      <div class="metrics-strip" id="metrics-strip">
+        <div class="metric"><span class="metric-label">Input Rows</span><strong id="m-in">0</strong></div>
+        <div class="metric"><span class="metric-label">Clean Output</span><strong id="m-out">0</strong></div>
+        <div class="metric"><span class="metric-label">Deduped / Filtered</span><strong id="m-df">0</strong></div>
+        <div class="metric"><span class="metric-label">Quarantined</span><strong id="m-q">0</strong></div>
+        <div class="metric"><span class="metric-label">Warnings</span><strong id="m-w">0</strong></div>
+        <div class="metric"><span class="metric-label">Errors</span><strong id="m-e">0</strong></div>
+      </div>
+
+      <div id="issues-box" class="issues-box hidden"></div>
+
+      <div id="stats-strip" class="stats-strip hidden"></div>
+
+      <div class="table-wrap">
+        <table id="preview-table">
+          <thead></thead>
+          <tbody>
+            <tr><td class="empty-cell">Load a sample or drop a CSV file to inspect normalized output.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel offer-panel" id="pro-offer">
+      <div class="panel-head">
+        <h2>Need Automated Pipelines, 100k+ Row Batch CLI, or Done-For-You Cleanup?</h2>
+        <span class="badge badge-ok">ZERO SUBSCRIPTION</span>
+      </div>
+      <div class="offer-grid">
+        <article class="offer-card">
+          <div class="offer-tag">SELF-SERVE TOOLKIT · $19 CAD</div>
+          <h3>ScreenClean Pro CLI + Watchlist Templates</h3>
+          <ul>
+            <li>Zero-dependency Python batch CLI for folders of Finviz, Messari, and broker exports</li>
+            <li>Prebuilt Google Sheets &amp; Excel tracking-sheet import templates</li>
+            <li>Automated daily-folder normalizer + JSON audit logs</li>
+          </ul>
+          <a class="btn btn-primary" href="https://github.com/sponsors/Kingomnigod" target="_blank" rel="noopener noreferrer">Get Pro Toolkit ($19 CAD)</a>
+        </article>
+
+        <article class="offer-card">
+          <div class="offer-tag">SAME-DAY SERVICE · $49 CAD FLAT</div>
+          <h3>Done-For-You CSV Cleanup &amp; Custom Normalizer</h3>
+          <ul>
+            <li>Send up to 3 messy exports (screener, CRM, catalog, or accounting CSVs)</li>
+            <li>Receive cleaned import-ready files plus a reusable custom normalizer script</li>
+            <li>Free 10-row sample proof before you pay — Interac e-Transfer or PayPal accepted</li>
+          </ul>
+          <a class="btn btn-accent" href="https://github.com/Kingomnigod/screenclean/issues/new?title=Custom+CSV+Cleanup+Request&body=Source+export+type%3A+%0ARow+count%3A+%0ATarget+sheet+format%3A+" target="_blank" rel="noopener noreferrer">Request Free 10-Row Sample</a>
+        </article>
+      </div>
+      <p class="offer-note">Open-source client engine on <a href="https://github.com/Kingomnigod/screenclean" target="_blank" rel="noopener noreferrer">GitHub</a>. Built for analysts and solo operators who hate wrangling spreadsheets by hand.</p>
+    </section>
+  </main>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
